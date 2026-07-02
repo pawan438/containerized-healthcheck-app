@@ -1,10 +1,12 @@
-# CI pipeline for system-monitor that reports whether it succeeded or failed.
+# CI pipeline for system-monitor
+# Runs on every push: builds the Docker image, runs the health-check
+# container, prints its logs, and reports success or failure.
 
 name: System Monitor CI
 
 on:
-  push:               # trigger on every push to any branch
-  workflow_dispatch:   # also allow manual runs from the Actions tab
+  push:
+  workflow_dispatch:
 
 jobs:
   build-and-run:
@@ -16,24 +18,29 @@ jobs:
         uses: actions/checkout@v4
 
       # 2. Install dependencies by building the Docker image
-
+      #    (Dockerfile handles procps/coreutils install)
       - name: Build Docker image
-        run: docker build -t system-monitor .
+        run: docker build -t health-check .
 
       # 3. Execute the application
-      #    main.sh runs a monitoring loop, so we cap it with `timeout`
-      #    to let it do a few check cycles then exit cleanly for CI.
-      #    Remove the "timeout 30" wrapper if main.sh already exits on its own.
-      - name: Run system-monitor container
-        run: timeout 30 docker run --rm system-monitor || [ $? -eq 124 ]
-        # exit code 124 = exits the code if timeout is reached,
-        # any other non-zero code is treated as a real failure
+      - name: Run health-check container
+        run: docker run --name health-test health-check
 
-      # 4. Report result
+      # 4. Show the output in the Actions log
+      - name: Show container logs
+        if: always()
+        run: docker logs health-test
+
+      # 5. Clean up the container
+      - name: Remove container
+        if: always()
+        run: docker rm health-test
+
+      # 6. Report result
       - name: Report success
         if: success()
-        run: echo " system-monitor built and ran successfully"
+        run: echo " health-check ran successfully"
 
       - name: Report failure
         if: failure()
-        run: echo "system-monitor pipeline failed — check logs above"
+        run: echo "health-check pipeline failed — check logs above"
