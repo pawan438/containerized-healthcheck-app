@@ -1,0 +1,39 @@
+# CI pipeline for system-monitor that reports whether it succeeded or failed.
+
+name: System Monitor CI
+
+on:
+  push:               # trigger on every push to any branch
+  workflow_dispatch:   # also allow manual runs from the Actions tab
+
+jobs:
+  build-and-run:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Get the repo code onto the runner
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Install dependencies by building the Docker image
+
+      - name: Build Docker image
+        run: docker build -t system-monitor .
+
+      # 3. Execute the application
+      #    main.sh runs a monitoring loop, so we cap it with `timeout`
+      #    to let it do a few check cycles then exit cleanly for CI.
+      #    Remove the "timeout 30" wrapper if main.sh already exits on its own.
+      - name: Run system-monitor container
+        run: timeout 30 docker run --rm system-monitor || [ $? -eq 124 ]
+        # exit code 124 = exits the code if timeout is reached,
+        # any other non-zero code is treated as a real failure
+
+      # 4. Report result
+      - name: Report success
+        if: success()
+        run: echo " system-monitor built and ran successfully"
+
+      - name: Report failure
+        if: failure()
+        run: echo "system-monitor pipeline failed — check logs above"
